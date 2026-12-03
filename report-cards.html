@@ -33,8 +33,8 @@
 </head>
 <body>
     <main>
-        <h1>Print Class Report Cards</h1>
-        <p>Choose a class, term, and session to view the learners in that class. Select a learner to open and print their report card.</p>
+        <h1 id="page-title">Print Class Report Cards</h1>
+        <p id="page-description">Choose a class, term, and session to view the learners in that class. Select a learner to open and print their report card.</p>
         <form id="report-form">
             <label for="class">Class and section</label>
             <select id="class" required><option value="">Loading classes…</option></select>
@@ -80,11 +80,27 @@
     <script src="auth.js"></script>
     <script>
         const role = sessionStorage.getItem('role');
-        if (role !== 'admin') {
-            window.location.replace(role === 'teacher' ? 'teacher-dashboard.html' : 'login.html');
+        if (role !== 'admin' && role !== 'teacher') {
+            window.location.replace('login.html');
         } else {
-        const commentType = 'principal';
-        const commentLabel = "Principal's";
+        const isTeacher = role === 'teacher';
+        const commentType = isTeacher ? 'teacher' : 'principal';
+        const commentLabel = isTeacher ? "Teacher's" : "Principal's";
+        const commentTitle = isTeacher ? 'Teacher Comments' : 'Principal Comments';
+
+        if (isTeacher) {
+            document.getElementById('page-title').textContent = 'Teacher Comments for Report Cards';
+            document.getElementById('page-description').textContent =
+                'Choose a class, term, and session to add or update teacher comments that appear on learner report cards.';
+            document.getElementById('show-learners-button').hidden = true;
+            document.getElementById('term-details-button').hidden = true;
+            document.getElementById('load-comments-button').textContent = commentTitle;
+            document.getElementById('comments-title').textContent = commentTitle;
+            document.getElementById('comments-description').textContent =
+                'Add or edit a teacher comment for each learner.';
+            document.getElementById('back-link').href = 'teacher-dashboard.html';
+            document.getElementById('back-link').textContent = 'Back to Teacher Page';
+        }
 
         const commentPanel = document.getElementById('comments-panel');
         const commentsList = document.getElementById('comments-list');
@@ -315,10 +331,12 @@
             }
         }
 
-        reportForm.addEventListener('submit', event => {
-            event.preventDefault();
-            showLearners();
-        });
+        if (!isTeacher) {
+            reportForm.addEventListener('submit', event => {
+                event.preventDefault();
+                showLearners();
+            });
+        }
         loadClasses();
         }
     </script>

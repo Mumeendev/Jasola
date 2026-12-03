@@ -221,7 +221,7 @@
             table.className = 'scores-table';
             const head = document.createElement('thead');
             const header = document.createElement('tr');
-            ['Subject', 'CA1 /20', 'CA2 /20', 'Exam /60', 'Total /100', 'Highest score', 'Lowest score', 'Position', 'Grade', 'Remark'].forEach(label => addCell(header, label, 'th'));
+            ['Subject', 'CA1', 'CA2', 'Exam', 'Total', 'Highest score', 'Lowest score', 'Position', 'Grade', 'Remark'].forEach(label => addCell(header, label, 'th'));
             head.appendChild(header);
             table.appendChild(head);
             const body = document.createElement('tbody');
