@@ -77,7 +77,7 @@
                 <button type="button" class="secondary" onclick="window.print()">Print Gradebook</button>
             </div>
         </header>
-        <p class="helper">This sheet contains only the selected class and allocated subject. Select one learner to enter or edit only that learner's scores, or leave All learners selected to work through the full class. Use Tab to move across. CA1 is out of 20, CA2 is out of 20, and the exam is out of 60.</p>
+        <p class="helper">This sheet contains only the selected class and allocated subject. Select one learner to enter or edit only that learner's scores, or leave All learners selected to work through the full class. Use Tab to move across. CA1, CA2, and exam scores can use any values, but their combined total must not exceed 100.</p>
         <p id="status" role="status">Loading learners…</p>
         <div class="learner-picker">
             <label for="learner-filter">Learner</label>
@@ -90,7 +90,7 @@
                 <table>
                     <thead>
                         <tr><th rowspan="2">No.</th><th rowspan="2">Learner name</th><th rowspan="2">Admission number</th><th>CA1</th><th>CA2</th><th>Exam</th><th rowspan="2">Total<br>/100</th><th rowspan="2">Position</th><th rowspan="2">Grade</th></tr>
-                        <tr><th>/20</th><th>/20</th><th>/60</th></tr>
+                        <tr><th>Score</th><th>Score</th><th>Score</th></tr>
                     </thead>
                     <tbody id="learners"></tbody>
                     <tfoot>
@@ -122,7 +122,7 @@
             input.type = 'number';
             input.name = name;
             input.min = '0';
-            input.max = name === 'exam' ? '60' : '20';
+            input.max = '100';
             input.step = '0.01';
             input.required = false;
             input.value = value === null || value === undefined ? '' : value;
@@ -312,8 +312,8 @@
                 status.textContent = 'Select at least one learner.';
                 return;
             }
-            if (rows.some(row => row.ca1 > 20 || row.ca2 > 20 || row.exam > 60)) {
-                status.textContent = 'CA1 and CA2 cannot exceed 20; exam cannot exceed 60.';
+            if (rows.some(row => row.ca1 + row.ca2 + row.exam > 100)) {
+                status.textContent = 'CA1, CA2, and exam scores combined cannot exceed 100.';
                 return;
             }
             saveButton.disabled = true;

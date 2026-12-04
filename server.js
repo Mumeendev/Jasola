@@ -1458,9 +1458,10 @@ app.put('/api/result-sheet', requireRole('admin', 'teacher'), async (req, res) =
     (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) &&
     Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= maximum;
   if (rows.some((row) =>
-    !isScore(row.ca1, 20) || !isScore(row.ca2, 20) || !isScore(row.exam, 60)
+    !isScore(row.ca1, 100) || !isScore(row.ca2, 100) || !isScore(row.exam, 100) ||
+    Number(row.ca1) + Number(row.ca2) + Number(row.exam) > 100
   )) {
-    return res.status(400).json({ error: 'CA1 and CA2 scores must be 0–20; exam scores must be 0–60.' });
+    return res.status(400).json({ error: 'Each score must be 0–100 and the combined total must not exceed 100.' });
   }
   const normalizedRows = rows.map((row) => ({
     learnerId: Number(row.learnerId),
