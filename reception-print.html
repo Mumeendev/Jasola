@@ -17,7 +17,7 @@
         button:disabled { opacity: .6; cursor: wait; }
         .button.secondary { background: #4a5568; }
         #status { min-height: 1.5rem; color: #4a5568; }
-        .report-card { margin: 0 auto 1.5rem; padding: 12mm; background: #fff; border: 1px solid #cbd5e0; }
+        .report-card { width: 100%; margin: 0 auto 1.5rem; padding: 12mm; background: #fff; border: 1px solid #cbd5e0; }
         .school-heading { text-align: center; border-bottom: 2px solid #2c5282; margin-bottom: 1rem; padding-bottom: .75rem; }
         .school-heading img { display: block; width: 70px; height: 70px; margin: 0 auto .35rem; object-fit: contain; }
         .school-heading h1, .school-heading p { margin: .2rem; }
@@ -28,6 +28,14 @@
         th, td { padding: .55rem; border: 1px solid #718096; text-align: center; }
         th { background: #e2e8f0; }
         th:first-child, td:first-child { text-align: left; }
+        .report-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+        .report-column { min-width: 0; }
+        .report-block { break-inside: avoid-page; page-break-inside: avoid; }
+        .report-column h2 { margin: .45rem 0 .25rem; }
+        .report-column table { margin: .25rem 0 .6rem; table-layout: fixed; font-size: 8pt; line-height: 1.15; }
+        .report-column th, .report-column td { padding: 3px 4px; overflow-wrap: anywhere; }
+        .subject-table th:first-child, .subject-table td:first-child { width: 42%; }
+        .skills-table th:first-child, .skills-table td:first-child { width: 72%; }
         .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: 1rem; }
         .summary div { padding: .65rem; border: 1px solid #a0aec0; text-align: center; }
         .summary strong { display: block; margin-bottom: .2rem; }
@@ -54,29 +62,23 @@
             .school-heading { margin-bottom:.4rem; padding-bottom:.3rem; }
             .school-heading img { width:48px; height:48px; }
             .learner-details { gap:.3rem .75rem; margin:.4rem 0; font-size:8pt; }
-            .report-card h2 { margin:.45rem 0 .2rem; font-size:10pt; }
-            table {
-                width: 100%;
-                table-layout: fixed;
-                margin: .3rem 0 .5rem;
-                font-size: 9pt;
-                line-height: 1.2;
-            }
+            .report-layout { gap: 5mm; }
+            .report-card h2 { margin:.35rem 0 .15rem; font-size:9pt; }
+            table { width: 100%; margin: .2rem 0 .35rem; font-size: 7pt; line-height: 1.1; }
             thead { display: table-header-group; }
-            th, td {
-                padding: 4px 6px;
-                vertical-align: middle;
-                overflow-wrap: anywhere;
-            }
-            tr, .summary div, .report-comment { break-inside:avoid; page-break-inside:avoid; }
-            .report-comment { margin:.25rem 0; padding:.35rem; }
+            th, td { padding: 2px 3px; vertical-align: middle; overflow-wrap: anywhere; }
+            tr, .report-block, .summary div, .report-comment { break-inside:avoid; page-break-inside:avoid; }
+            .report-comment { margin:.2rem 0; padding:.3rem; }
             .report-comment h2 { margin:0 0 .2rem; }
+            .summary { gap:.35rem; margin-top:.4rem; font-size:8pt; }
+            .summary div { padding:.35rem; }
             th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         }
         @media (max-width: 600px) {
             body { padding: .5rem; }
             main { padding: .75rem; }
             .report-card { padding: .75rem; }
+            .report-layout { grid-template-columns: 1fr; }
             .summary { grid-template-columns: 1fr; }
         }
     </style>
@@ -220,6 +222,31 @@
             return cell;
         }
 
+        function createSkillsBlock(group, learnerSkills) {
+            const block = document.createElement('section');
+            block.className = 'report-block';
+            const heading = document.createElement('h2');
+            heading.textContent = group.title;
+            const table = document.createElement('table');
+            table.className = 'skills-table';
+            const head = document.createElement('thead');
+            const header = document.createElement('tr');
+            createCell(header, 'Skill', 'th');
+            createCell(header, 'Rating (out of 5)', 'th');
+            head.appendChild(header);
+            table.appendChild(head);
+            const body = document.createElement('tbody');
+            group.items.forEach(([field, label]) => {
+                const row = document.createElement('tr');
+                createCell(row, label);
+                createCell(row, learnerSkills.ratings && learnerSkills.ratings[field]);
+                body.appendChild(row);
+            });
+            table.appendChild(body);
+            block.append(heading, table);
+            return block;
+        }
+
         function renderResults(data) {
             results.replaceChildren();
             const marksByKey = new Map(data.marks.map(mark => [
@@ -318,36 +345,28 @@
                 attendanceTable.appendChild(attendanceBody);
                 card.appendChild(attendanceTable);
 
-                const skillsHeading = document.createElement('h2');
-                skillsHeading.textContent = 'Reception Skills';
-                card.appendChild(skillsHeading);
                 const learnerSkills = skillsByLearner.get(learner.id) || {};
-                skillGroups.forEach(group => {
-                    const groupHeading = document.createElement('h2');
-                    groupHeading.textContent = group.title;
-                    card.appendChild(groupHeading);
-                    const skillsTable = document.createElement('table');
-                    const skillsHead = document.createElement('thead');
-                    const skillsHeader = document.createElement('tr');
-                    createCell(skillsHeader, 'Skill', 'th');
-                    createCell(skillsHeader, 'Rating (out of 5)', 'th');
-                    skillsHead.appendChild(skillsHeader);
-                    skillsTable.appendChild(skillsHead);
-                    const skillsBody = document.createElement('tbody');
-                    group.items.forEach(([field, label]) => {
-                        const row = document.createElement('tr');
-                        createCell(row, label);
-                        createCell(row, learnerSkills.ratings && learnerSkills.ratings[field]);
-                        skillsBody.appendChild(row);
-                    });
-                    skillsTable.appendChild(skillsBody);
-                    card.appendChild(skillsTable);
-                });
+                const groupsByTitle = new Map(skillGroups.map(group => [group.title, group]));
+                const reportLayout = document.createElement('div');
+                reportLayout.className = 'report-layout';
+                const leftColumn = document.createElement('div');
+                leftColumn.className = 'report-column';
+                const rightColumn = document.createElement('div');
+                rightColumn.className = 'report-column';
+                reportLayout.append(leftColumn, rightColumn);
+                card.appendChild(reportLayout);
+                leftColumn.append(
+                    createSkillsBlock(groupsByTitle.get('Others'), learnerSkills),
+                    createSkillsBlock(groupsByTitle.get('Behaviour'), learnerSkills)
+                );
 
                 const subjectsHeading = document.createElement('h2');
                 subjectsHeading.textContent = 'Subject Marks';
-                card.appendChild(subjectsHeading);
+                const subjectBlock = document.createElement('section');
+                subjectBlock.className = 'report-block';
+                subjectBlock.appendChild(subjectsHeading);
                 const subjectTable = document.createElement('table');
+                subjectTable.className = 'subject-table';
                 const subjectHead = document.createElement('thead');
                 const subjectHeader = document.createElement('tr');
                 ['Subject', 'Mark obtained', 'Mark obtainable', 'Percentage'].forEach(label =>
@@ -377,12 +396,22 @@
                 subjectBody.appendChild(totalRow);
                 if (!data.subjects.length) {
                     const emptyRow = document.createElement('tr');
-                    const emptyCell = createCell(emptyRow, 'No subjects are assigned to this class.');
+                    const emptyCell = createCell(emptyRow,
+                        'No subjects have been uploaded by the allocated teacher for this term and session.');
                     emptyCell.colSpan = 4;
                     subjectBody.insertBefore(emptyRow, totalRow);
                 }
                 subjectTable.appendChild(subjectBody);
-                card.appendChild(subjectTable);
+                subjectBlock.appendChild(subjectTable);
+                rightColumn.appendChild(subjectBlock);
+
+                const skillsHeading = document.createElement('h2');
+                skillsHeading.textContent = 'Reception Skills';
+                rightColumn.appendChild(skillsHeading);
+                ['Creative Skills', 'Literacy Skills', 'Writing Skills', 'Number Skills']
+                    .forEach(title => rightColumn.appendChild(
+                        createSkillsBlock(groupsByTitle.get(title), learnerSkills)
+                    ));
 
                 const comments = commentsByLearner.get(learner.id) || {};
                 [

@@ -749,9 +749,13 @@ async function loadReceptionSheet(req, res) {
         `SELECT DISTINCT s.id, s.name, s.class_name, s.stream
          FROM allocations a
          JOIN subjects s ON s.id = a.subject_id
+         JOIN reception_results r
+           ON r.class_id = a.class_id AND r.subject_id = a.subject_id
+           AND r.term = $2 AND r.session_year = $3
+           AND r.updated_by = $4
          WHERE a.class_id = $1 AND s.is_active = TRUE
          ORDER BY s.name`,
-        [classId]
+        [classId, term.trim(), sessionYear.trim(), classResult.rows[0].class_teacher]
       ),
       pool.query(
         `SELECT id, surname, othername, admission_number
@@ -761,8 +765,9 @@ async function loadReceptionSheet(req, res) {
       pool.query(
         `SELECT learner_id, subject_id, mark
          FROM reception_results
-         WHERE class_id = $1 AND term = $2 AND session_year = $3`,
-        [classId, term.trim(), sessionYear.trim()]
+         WHERE class_id = $1 AND term = $2 AND session_year = $3
+           AND updated_by = $4`,
+        [classId, term.trim(), sessionYear.trim(), classResult.rows[0].class_teacher]
       ),
       pool.query(
         `SELECT learner_id, literacy_skill, number_skill, writing_skill,
