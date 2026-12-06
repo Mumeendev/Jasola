@@ -189,7 +189,15 @@
             const schoolFees = document.getElementById('school-fees').value;
             if (resumptionDate) reportQuery.set('resumptionDate', resumptionDate);
             if (schoolFees) reportQuery.set('schoolFees', schoolFees);
-            window.location.href = `report-book.html?${reportQuery}`;
+            const reportWindow = window.open(`report-book.html?${reportQuery}`, '_blank');
+            if (reportWindow) {
+                reportWindow.opener = null;
+                document.getElementById('status').textContent =
+                    'Report card opened in a new tab. Select another learner here without re-entering the details.';
+            } else {
+                document.getElementById('status').textContent =
+                    'Your browser blocked the report card. Allow pop-ups, then select the learner again.';
+            }
         });
 
         passportButton.addEventListener('click', () => passportInput.click());
