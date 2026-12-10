@@ -38,6 +38,7 @@
         .summary strong { display:block; margin-bottom:.2rem; }
         @media print {
             body { padding:0; background:#fff; }
+            body.teacher-role { display:none !important; }
             main { max-width:none; padding:0; box-shadow:none; }
             header p,.filters,.actions,#status { display:none !important; }
             .table-wrap { overflow:visible; border:0; }
@@ -112,6 +113,7 @@
     <script src="auth.js"></script>
     <script>
         const role = sessionStorage.getItem('role');
+        document.body.classList.toggle('teacher-role', role === 'teacher');
         if (role === 'teacher') {
             document.getElementById('back-link').href = 'teacher-dashboard.html';
             document.getElementById('back-link').textContent = 'Teacher Page';
