@@ -785,8 +785,12 @@ async function loadReceptionSheet(req, res) {
         [classId, term.trim(), sessionYear.trim()]
       )
     ]);
+    const subjectsWithMarks = new Set(marksResult.rows
+      .filter(mark => mark.mark !== null)
+      .map(mark => mark.subject_id));
     const subjects = subjectsResult.rows.filter(subject =>
-      isSubjectAllowedForClass(subject, classResult.rows[0])
+      isSubjectAllowedForClass(subject, classResult.rows[0]) &&
+      subjectsWithMarks.has(subject.id)
     );
     res.json({
       class: classResult.rows[0],
@@ -1759,7 +1763,8 @@ app.get('/api/learner-comments', requireRole('admin', 'teacher'), async (req, re
     if (!classExists.rows.length) return res.status(404).json({ error: 'Class not found.' });
     const result = await pool.query(
       `SELECT l.id AS learner_id, l.surname, l.othername, l.admission_number,
-              COALESCE(lc.${commentColumn}, '') AS comment
+              COALESCE(lc.${commentColumn}, '') AS comment,
+              COALESCE(lc.teacher_comment, '') AS teacher_comment
        FROM learners l
        LEFT JOIN learner_comments lc
          ON lc.learner_id = l.id AND lc.class_id = $1 AND lc.term = $2 AND lc.session_year = $3

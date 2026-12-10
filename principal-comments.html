@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Principal Comments - Jasola Model School</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; padding: 2rem; background: #edf2f7; color: #1a202c; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        main { width: 100%; max-width: 1000px; margin: 0 auto; padding: 2rem; background: #fff; border-radius: 10px; box-shadow: 0 4px 16px #00000014; }
+        h1, h2, h3 { color: #1a365d; }
+        h1 { margin-top: 0; }
+        form { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }
+        label { display: grid; flex: 1 1 180px; gap: .4rem; font-weight: 600; }
+        select, input { width: 100%; padding: .75rem; border: 1px solid #cbd5e0; border-radius: 5px; font: inherit; }
+        button, .button { display: inline-block; padding: .75rem 1rem; border: 0; border-radius: 5px; background: #2c5282; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+        button:disabled { opacity: .6; cursor: wait; }
+        #status { min-height: 1.5rem; color: #4a5568; }
+        #learner-results { display: grid; gap: 1rem; }
+        .learner-card { padding: 1rem; border: 1px solid #cbd5e0; border-radius: 6px; }
+        .learner-card h2 { margin: 0 0 .75rem; }
+        .teacher-comment { margin: .75rem 0; padding: .75rem; background: #f7fafc; border-left: 4px solid #718096; white-space: pre-wrap; }
+        .teacher-comment strong { display: block; margin-bottom: .3rem; }
+        .result-table { width: 100%; border-collapse: collapse; }
+        .result-table th, .result-table td { padding: .5rem; border: 1px solid #cbd5e0; text-align: center; }
+        .result-table th:first-child, .result-table td:first-child { text-align: left; }
+        .principal-input { display: block; margin-top: .75rem; }
+        .principal-input textarea { width: 100%; min-height: 90px; padding: .65rem; border: 1px solid #cbd5e0; border-radius: 5px; font: inherit; }
+        .actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1rem; }
+        .secondary { background: #4a5568; }
+        @media (max-width: 640px) { body { padding: .5rem; } main { padding: 1rem; } }
+    </style>
+    <link rel="stylesheet" href="responsive.css">
+</head>
+<body>
+    <main>
+        <h1>Principal Comments</h1>
+        <p>Review each learner's result and the teacher's comment before adding a principal comment.</p>
+        <form id="selection-form">
+            <label for="class">Class and section
+                <select id="class" required><option value="">Loading classes…</option></select>
+            </label>
+            <label for="term">Term
+                <select id="term" required>
+                    <option value="">Select term</option>
+                    <option>First Term</option>
+                    <option>Second Term</option>
+                    <option>Third Term</option>
+                </select>
+            </label>
+            <label for="session">Academic session
+                <input id="session" type="text" inputmode="numeric" pattern="[0-9]{4}/[0-9]{4}"
+                       placeholder="e.g. 2026/2027" list="session-options"
+                       title="Enter the session as YYYY/YYYY" required>
+                <datalist id="session-options">
+                    <option value="2025/2026"></option>
+                    <option value="2026/2027"></option>
+                    <option value="2027/2028"></option>
+                </datalist>
+            </label>
+            <button type="submit" id="load-button">Show Results</button>
+        </form>
+        <p id="status" role="status">Choose a class, term, and session.</p>
+        <section id="learner-results"></section>
+        <div class="actions">
+            <button type="button" id="save-button" disabled>Save Principal Comments</button>
+            <a class="button secondary" href="dashboard.html">Back to Dashboard</a>
+        </div>
+    </main>
+    <script src="auth.js"></script>
+    <script>
+        if (sessionStorage.getItem('role') !== 'admin') {
+            window.location.replace('login.html');
+        }
+
+        const classSelect = document.getElementById('class');
+        const resultsElement = document.getElementById('learner-results');
+        const statusElement = document.getElementById('status');
+        const loadButton = document.getElementById('load-button');
+        const saveButton = document.getElementById('save-button');
+        const selectionForm = document.getElementById('selection-form');
+
+        function clearLoadedResults() {
+            resultsElement.replaceChildren();
+            saveButton.disabled = true;
+            statusElement.textContent = 'Selection changed. Choose Show Results to review this class and term.';
+        }
+
+        selectionForm.addEventListener('input', clearLoadedResults);
+        selectionForm.addEventListener('change', clearLoadedResults);
+
+        async function loadClasses() {
+            try {
+                const baseUrl = await window.resolvePortalApiBase();
+                const response = await fetch(`${baseUrl}/api/classes`);
+                const classes = await response.json();
+                if (!response.ok) throw new Error(classes.error || 'Unable to load classes.');
+                classSelect.replaceChildren(new Option('Select class and section', ''));
+                classes.forEach(classRow => classSelect.add(new Option(
+                    `${classRow.class_name} - ${classRow.section}`, classRow.id
+                )));
+                if (!classes.length) {
+                    classSelect.replaceChildren(new Option('No classes available', ''));
+                    statusElement.textContent = 'Create a class before adding principal comments.';
+                }
+            } catch (error) {
+                classSelect.replaceChildren(new Option('Unable to load classes', ''));
+                statusElement.textContent = error.message || 'Unable to load classes.';
+            }
+        }
+
+        function addCell(row, value, tag = 'td') {
+            const cell = document.createElement(tag);
+            cell.textContent = value === null || value === undefined || value === ''
+                ? '—'
+                : String(value);
+            row.appendChild(cell);
+        }
+
+        function renderLearners(comments, report) {
+            const subjectsById = new Map(report.subjects.map(subject => [
+                String(subject.id), subject
+            ]));
+            const scoresByLearner = new Map();
+            report.scores.forEach(score => {
+                const learnerKey = String(score.learner_id);
+                if (!scoresByLearner.has(learnerKey)) scoresByLearner.set(learnerKey, []);
+                scoresByLearner.get(learnerKey).push(score);
+            });
+            resultsElement.replaceChildren();
+            comments.forEach(learner => {
+                const card = document.createElement('article');
+                card.className = 'learner-card';
+                const heading = document.createElement('h2');
+                heading.textContent = `${learner.surname} ${learner.othername}` +
+                    (learner.admission_number ? ` (${learner.admission_number})` : '');
+                card.appendChild(heading);
+
+                const learnerScores = scoresByLearner.get(String(learner.learner_id)) || [];
+                if (learnerScores.length) {
+                    const table = document.createElement('table');
+                    table.className = 'result-table';
+                    const header = document.createElement('tr');
+                    ['Subject', 'CA1', 'CA2', 'Exam', 'Total'].forEach(label =>
+                        addCell(header, label, 'th')
+                    );
+                    const thead = document.createElement('thead');
+                    thead.appendChild(header);
+                    table.appendChild(thead);
+                    const body = document.createElement('tbody');
+                    learnerScores.forEach(score => {
+                        const subject = subjectsById.get(String(score.subject_id));
+                        if (!subject) return;
+                        const row = document.createElement('tr');
+                        addCell(row, subject.stream ? `${subject.name} (${subject.stream})` : subject.name);
+                        addCell(row, score.ca1);
+                        addCell(row, score.ca2);
+                        addCell(row, score.exam);
+                        addCell(row, (Number(score.ca1) + Number(score.ca2) + Number(score.exam)).toFixed(2));
+                        body.appendChild(row);
+                    });
+                    table.appendChild(body);
+                    card.appendChild(table);
+                } else {
+                    const emptyResult = document.createElement('p');
+                    emptyResult.textContent = 'No subject marks have been recorded for this learner.';
+                    card.appendChild(emptyResult);
+                }
+
+                const teacherComment = document.createElement('p');
+                teacherComment.className = 'teacher-comment';
+                const teacherLabel = document.createElement('strong');
+                teacherLabel.textContent = "Teacher's comment";
+                teacherComment.append(teacherLabel, document.createTextNode(
+                    learner.teacher_comment || 'No teacher comment has been added.'
+                ));
+                card.appendChild(teacherComment);
+
+                const principalLabel = document.createElement('label');
+                principalLabel.className = 'principal-input';
+                principalLabel.textContent = "Principal's comment";
+                const textarea = document.createElement('textarea');
+                textarea.maxLength = 2000;
+                textarea.value = learner.comment;
+                textarea.dataset.learnerId = String(learner.learner_id);
+                textarea.setAttribute('aria-label', `Principal comment for ${heading.textContent}`);
+                textarea.placeholder = 'Write a report-card comment for this learner';
+                principalLabel.appendChild(textarea);
+                card.appendChild(principalLabel);
+                resultsElement.appendChild(card);
+            });
+        }
+
+        selectionForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const classId = classSelect.value;
+            const term = document.getElementById('term').value;
+            const sessionYear = document.getElementById('session').value.trim();
+            if (!classId || !term || !sessionYear) return;
+            loadButton.disabled = true;
+            saveButton.disabled = true;
+            resultsElement.replaceChildren();
+            statusElement.textContent = 'Loading results and comments…';
+            try {
+                const baseUrl = await window.resolvePortalApiBase();
+                const query = new URLSearchParams({ classId, term, sessionYear });
+                const [commentsResponse, reportResponse] = await Promise.all([
+                    fetch(`${baseUrl}/api/learner-comments?${query}&type=principal`),
+                    fetch(`${baseUrl}/api/report-cards?${query}`)
+                ]);
+                const [comments, report] = await Promise.all([
+                    commentsResponse.json(),
+                    reportResponse.json()
+                ]);
+                if (!commentsResponse.ok) throw new Error(comments.error || 'Unable to load comments.');
+                if (!reportResponse.ok) throw new Error(report.error || 'Unable to load results.');
+                renderLearners(comments, report);
+                saveButton.disabled = !comments.length;
+                statusElement.textContent = comments.length
+                    ? `${comments.length} learner result(s) loaded. Review the marks and teacher comment before saving.`
+                    : 'No learners are registered in this class.';
+            } catch (error) {
+                statusElement.textContent = error.message || 'Unable to load results and comments.';
+            } finally {
+                loadButton.disabled = false;
+            }
+        });
+
+        saveButton.addEventListener('click', async () => {
+            saveButton.disabled = true;
+            try {
+                const baseUrl = await window.resolvePortalApiBase();
+                const response = await fetch(`${baseUrl}/api/learner-comments`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: Number(classSelect.value),
+                        term: document.getElementById('term').value,
+                        sessionYear: document.getElementById('session').value.trim(),
+                        type: 'principal',
+                        comments: [...resultsElement.querySelectorAll('textarea')].map(input => ({
+                            learnerId: Number(input.dataset.learnerId),
+                            comment: input.value
+                        }))
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to save principal comments.');
+                statusElement.textContent =
+                    `Saved principal comments for ${data.saved} learner(s).`;
+            } catch (error) {
+                statusElement.textContent = error.message || 'Unable to save principal comments.';
+            } finally {
+                saveButton.disabled = !resultsElement.querySelector('textarea');
+            }
+        });
+
+        loadClasses();
+    </script>
+</body>
+</html>
