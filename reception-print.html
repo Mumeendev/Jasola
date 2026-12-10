@@ -270,7 +270,7 @@
                     .map(subject => marksByKey.get(`${learner.id}:${subject.id}`))
                     .filter(mark => mark !== null && mark !== undefined);
                 const obtained = marks.reduce((sum, mark) => sum + mark, 0);
-                const obtainable = data.subjects.length * 5;
+                const obtainable = data.subjects.length * 50;
                 return {
                     learnerId: learner.id,
                     obtained,
@@ -380,10 +380,10 @@
                     createCell(row, subject.name);
                     const mark = marksByKey.get(`${learner.id}:${subject.id}`);
                     createCell(row, mark);
-                    createCell(row, 5);
+                    createCell(row, 50);
                     createCell(row, mark === null || mark === undefined
                         ? null
-                        : `${(mark / 5 * 100).toFixed(2)}%`);
+                        : `${(mark / 50 * 100).toFixed(2)}%`);
                     subjectBody.appendChild(row);
                 });
                 const totalRow = document.createElement('tr');

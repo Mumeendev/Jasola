@@ -55,7 +55,7 @@
         <header>
             <div>
                 <h1>Upload Reception Results</h1>
-                <p>Enter subject marks and skill ratings separately for each learner. Use 1–5, and leave unassessed scores blank.</p>
+                <p>Enter subject marks and skill ratings separately for each learner. Subject marks use 1–50; skill ratings use 1–5. Leave unassessed scores blank.</p>
             </div>
             <a class="button secondary" id="back-link" href="more-options.html">More Options</a>
         </header>
@@ -240,6 +240,19 @@
             return select;
         }
 
+        function addSubjectMarkSelect(cell, label, value) {
+            const select = document.createElement('select');
+            select.className = 'subject-mark';
+            select.setAttribute('aria-label', label);
+            select.add(new Option('—', ''));
+            for (let mark = 50; mark >= 1; mark -= 1) {
+                select.add(new Option(String(mark), String(mark)));
+            }
+            select.value = value === null || value === undefined ? '' : String(value);
+            cell.appendChild(select);
+            return select;
+        }
+
         function updateSummary() {
             if (!currentSheet) return;
             const percentages = [];
@@ -247,7 +260,7 @@
                 const inputs = [...row.querySelectorAll('.subject-mark')];
                 const obtained = inputs.reduce((sum, input) =>
                     sum + (input.value ? Number(input.value) : 0), 0);
-                const obtainable = currentSheet.subjects.length * 5;
+                const obtainable = currentSheet.subjects.length * 50;
                 row.querySelector('.mark-obtained').textContent = String(obtained);
                 row.querySelector('.mark-obtainable').textContent = obtainable || '—';
                 const percentage = obtainable ? obtained / obtainable * 100 : null;
@@ -300,6 +313,9 @@
                         input.step = '1';
                         input.className = `attendance-input ${className}`;
                         input.value = value === null || value === undefined ? '' : String(value);
+                        if (role === 'teacher' && className === 'days-open') {
+                            input.readOnly = true;
+                        }
                         input.setAttribute('aria-label', `${className.replace('-', ' ')} for ${learnerName(learner)}`);
                         cell.appendChild(input);
                         row.appendChild(cell);
@@ -315,6 +331,9 @@
                 dateInput.value = item.resumption_date
                     ? String(item.resumption_date).slice(0, 10)
                     : '';
+                if (role === 'teacher') {
+                    dateInput.disabled = true;
+                }
                 dateInput.setAttribute('aria-label', `Resumption date for ${learnerName(learner)}`);
                 dateCell.appendChild(dateInput);
                 row.appendChild(dateCell);
@@ -423,7 +442,7 @@
                 const cell = addCell(header, subject.name, 'th');
                 const scale = document.createElement('span');
                 scale.className = 'mark-scale';
-                scale.textContent = '5 · 4 · 3 · 2 · 1';
+                scale.textContent = 'Out of 50';
                 cell.appendChild(scale);
             });
             ['Mark obtained', 'Mark obtainable', 'Total %'].forEach(label =>
@@ -439,8 +458,8 @@
                 data.subjects.forEach(subject => {
                     const cell = document.createElement('td');
                     const mark = savedMarks.get(`${learner.id}:${subject.id}`);
-                    const select = addScoreSelect(cell, `${subject.name} mark for ${learnerName(learner)}`,
-                        mark, 'subject-mark');
+                    const select = addSubjectMarkSelect(cell,
+                        `${subject.name} mark for ${learnerName(learner)}`, mark);
                     select.dataset.subjectId = String(subject.id);
                     select.addEventListener('change', updateSummary);
                     row.appendChild(cell);
@@ -509,8 +528,15 @@
                             select.value ? Number(select.value) : null
                         ])
                     );
-                    const daysOpen = attendanceRow.querySelector('.days-open').value;
-                    const daysPresent = attendanceRow.querySelector('.days-present').value;
+                    const attendance = {
+                        daysPresent: attendanceRow.querySelector('.days-present').value === ''
+                            ? null : Number(attendanceRow.querySelector('.days-present').value),
+                        ...(role === 'admin' ? {
+                            daysSchoolOpen: attendanceRow.querySelector('.days-open').value === ''
+                                ? null : Number(attendanceRow.querySelector('.days-open').value),
+                            resumptionDate: attendanceRow.querySelector('.resumption-date').value || null
+                        } : {})
+                    };
                     return {
                         learnerId: learner.id,
                         marks: [...markRow.querySelectorAll('.subject-mark')].map(select => ({
@@ -518,11 +544,7 @@
                             mark: select.value ? Number(select.value) : null
                         })),
                         skills: { ratings },
-                        attendance: {
-                            daysSchoolOpen: daysOpen === '' ? null : Number(daysOpen),
-                            daysPresent: daysPresent === '' ? null : Number(daysPresent),
-                            resumptionDate: attendanceRow.querySelector('.resumption-date').value || null
-                        },
+                        ...(attendance ? { attendance } : {}),
                         comments: {
                             [comment.dataset.commentType]: comment.value
                         }

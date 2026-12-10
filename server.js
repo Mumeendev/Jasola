@@ -886,6 +886,24 @@ app.put('/api/reception/sheet', requireRole('admin', 'teacher'), async (req, res
         return res.status(400).json({ error: 'Each learner attendance record must be valid.' });
       }
       const { daysSchoolOpen, daysPresent, resumptionDate } = row.attendance;
+      if (req.user.role !== 'admin' &&
+          (daysSchoolOpen !== undefined || resumptionDate !== undefined)) {
+        return res.status(403).json({ error: 'Teachers can only enter days present.' });
+      }
+      if (req.user.role === 'teacher') {
+        if (daysPresent !== null && daysPresent !== undefined &&
+            (!Number.isInteger(Number(daysPresent)) || Number(daysPresent) < 0)) {
+          return res.status(400).json({ error: 'Days present must be a whole number of zero or more.' });
+        }
+        attendanceRows.push({
+          learnerId,
+          daysSchoolOpen: null,
+          daysPresent: daysPresent === undefined ? null : (daysPresent === null ? null : Number(daysPresent)),
+          resumptionDate: null,
+          teacherOnly: true
+        });
+        continue;
+      }
       const hasDaysOpen = daysSchoolOpen !== undefined && daysSchoolOpen !== null;
       const hasDaysPresent = daysPresent !== undefined && daysPresent !== null;
       const hasAnyAttendanceCount = hasDaysOpen || hasDaysPresent;
@@ -937,8 +955,8 @@ app.put('/api/reception/sheet', requireRole('admin', 'teacher'), async (req, res
       const subjectId = Number(item && item.subjectId);
       const mark = item && item.mark;
       if (!Number.isInteger(subjectId) || subjectId <= 0 ||
-          !(mark === null || (Number.isInteger(Number(mark)) && Number(mark) >= 1 && Number(mark) <= 5))) {
-        return res.status(400).json({ error: 'Reception marks must be blank or a whole number from 1 to 5.' });
+          !(mark === null || (Number.isInteger(Number(mark)) && Number(mark) >= 1 && Number(mark) <= 50))) {
+        return res.status(400).json({ error: 'Reception marks must be blank or a whole number from 1 to 50.' });
       }
       normalizedRows.push({ learnerId, subjectId, mark: mark === null ? null : Number(mark) });
     }
@@ -1029,6 +1047,42 @@ app.put('/api/reception/sheet', requireRole('admin', 'teacher'), async (req, res
       );
     }
     for (const row of attendanceRows) {
+      if (row.teacherOnly) {
+        if (row.daysPresent === null) {
+          await client.query(
+            `UPDATE learner_attendance
+             SET days_present = NULL, updated_by = $5, updated_at = NOW()
+             WHERE learner_id = $1 AND class_id = $2 AND term = $3 AND session_year = $4`,
+            [row.learnerId, classId, term.trim(), sessionYear.trim(), req.user.username]
+          );
+        } else {
+          const existingAttendance = await client.query(
+            `SELECT days_school_open
+             FROM learner_attendance
+             WHERE learner_id = $1 AND class_id = $2 AND term = $3 AND session_year = $4`,
+            [row.learnerId, classId, term.trim(), sessionYear.trim()]
+          );
+          if (existingAttendance.rows.length &&
+              existingAttendance.rows[0].days_school_open !== null &&
+              row.daysPresent > Number(existingAttendance.rows[0].days_school_open)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+              error: 'Days present cannot be more than days school was open.'
+            });
+          }
+          await client.query(
+            `INSERT INTO learner_attendance
+               (learner_id, class_id, term, session_year, days_school_open, days_present, resumption_date, updated_by)
+             VALUES ($1, $2, $3, $4, 0, $5, NULL, $6)
+             ON CONFLICT (learner_id, class_id, term, session_year)
+             DO UPDATE SET days_present = EXCLUDED.days_present,
+               updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+            [row.learnerId, classId, term.trim(), sessionYear.trim(),
+              row.daysPresent, req.user.username]
+          );
+        }
+        continue;
+      }
       if (row.daysSchoolOpen === null && !row.resumptionDate) {
         await client.query(
           `DELETE FROM learner_attendance
