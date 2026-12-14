@@ -49,6 +49,7 @@
             .toolbar, .filters, #status { display: none !important; }
             .report-card {
                 width: 194mm;
+                height: 281mm;
                 min-height: 281mm;
                 margin: 0;
                 padding: 3mm;
@@ -57,6 +58,8 @@
                 page-break-inside: avoid;
                 break-after: page;
                 page-break-after: always;
+                transform: scale(var(--print-scale, 1));
+                transform-origin: top center;
             }
             .report-card:last-child { break-after: auto; page-break-after: auto; }
             .school-heading { margin-bottom:.4rem; padding-bottom:.3rem; }
@@ -221,6 +224,27 @@
             row.appendChild(cell);
             return cell;
         }
+
+        function fitReceptionCardsToPrintPages() {
+            document.querySelectorAll('.report-card').forEach(card => {
+                const availableHeight = card.clientHeight;
+                const contentHeight = card.scrollHeight;
+                const fitHeight = Math.max(1, availableHeight - 8);
+                const scale = availableHeight && contentHeight > fitHeight
+                    ? fitHeight / contentHeight
+                    : 1;
+                card.style.setProperty('--print-scale', String(scale));
+            });
+        }
+
+        function clearReceptionCardPrintFit() {
+            document.querySelectorAll('.report-card').forEach(card => {
+                card.style.removeProperty('--print-scale');
+            });
+        }
+
+        window.addEventListener('beforeprint', fitReceptionCardsToPrintPages);
+        window.addEventListener('afterprint', clearReceptionCardPrintFit);
 
         function createSkillsBlock(group, learnerSkills) {
             const block = document.createElement('section');
@@ -474,7 +498,10 @@
             }
         });
 
-        printButton.addEventListener('click', () => window.print());
+        printButton.addEventListener('click', () => {
+            fitReceptionCardsToPrintPages();
+            window.print();
+        });
         loadClasses();
     </script>
 </body>

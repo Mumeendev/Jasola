@@ -1665,7 +1665,7 @@ app.get('/api/report-cards', requireRole('admin'), async (req, res) => {
       `SELECT c.id, c.class_name, c.section, c.class_teacher, c.stream,
               u.surname AS teacher_surname, u.othername AS teacher_othername
        FROM classes c LEFT JOIN users u ON u.username = c.class_teacher
-       WHERE c.id = $1`,
+       WHERE c.id = $1 AND c.is_active = TRUE`,
       [classId]
     );
     if (!classResult.rows.length) return res.status(404).json({ error: 'Class not found.' });

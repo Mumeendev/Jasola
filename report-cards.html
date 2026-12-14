@@ -100,6 +100,7 @@
             document.getElementById('page-description').textContent =
                 'Choose a class, term, and session to add or update teacher comments that appear on learner report cards.';
             document.getElementById('show-learners-button').hidden = true;
+            document.getElementById('view-report-button').hidden = true;
             document.getElementById('term-details-button').hidden = true;
             document.getElementById('load-comments-button').textContent = commentTitle;
             document.getElementById('comments-title').textContent = commentTitle;
@@ -181,6 +182,7 @@
         });
 
         viewReportButton.addEventListener('click', () => {
+            if (role === 'teacher') return;
             const learner = loadedLearners.find(item => String(item.id) === learnerSelect.value);
             if (!learner) return;
             const reportQuery = new URLSearchParams({
