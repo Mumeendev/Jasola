@@ -21,9 +21,9 @@
         .school-brand { position:relative; display:flex; flex-direction:column; align-items:center; gap:.3rem; min-height:70px; padding-right:70px; }
         .school-logo { position:absolute; top:50%; right:0; width:62px; height:62px; object-fit:contain; transform:translateY(-50%); }
         .report-title { margin:1rem 0; text-align:center; text-transform:uppercase; letter-spacing:.12em; }
-        .student-details { display:grid; grid-template-columns:2fr 1fr 1fr 90px; gap:.55rem 1rem; margin:1rem 0; padding:.8rem; border:1px solid #a0aec0; background:#f7fafc; }
+        .student-details { display:grid; grid-template-columns:2fr 1fr 1fr 90px; gap:.35rem .75rem; margin:.7rem 0; padding:.55rem; border:1px solid #a0aec0; background:#f7fafc; }
         .student-details strong { color:#2d3748; }
-        .student-attendance { grid-column:3; grid-row:2; }
+        .student-attendance { grid-column:2; grid-row:2; }
         .student-attendance table { margin-top:.3rem; font-size:8pt; }
         .student-attendance th,.student-attendance td { padding:.2rem .3rem; }
         .student-passport { grid-column:4; grid-row:1 / span 2; }
@@ -61,6 +61,7 @@
             th,td { padding:2px 3px; }
             .scores-table { font-size:7pt; }
             .report-title,.student-details,.summary,.behavior-panel,.remark,.signatures,.grade-key { margin-top:.4rem; margin-bottom:.4rem; }
+            .student-details { gap:.2rem .45rem; padding:.3rem; }
             .summary div,.report-footer { padding:.35rem; }
         }
         @media screen and (max-width:640px) {
