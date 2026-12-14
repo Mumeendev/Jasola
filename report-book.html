@@ -55,18 +55,26 @@
             body { padding:0; background:#fff; }
             main { max-width:none; }
             .toolbar,#status { display:none !important; }
+            .school-phone { display:none; }
             .report-card { width:190mm; max-width:none; height:277mm; min-height:0; margin:0; padding:3mm; border:0; box-shadow:none; break-inside:avoid; page-break-inside:avoid; break-after:page; page-break-after:always; transform:scale(var(--print-scale, 1)); transform-origin:top center; }
             .report-card:last-child { break-after:auto; page-break-after:auto; }
             th { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
             th,td { padding:2px 3px; }
             .scores-table { font-size:7pt; }
-            .report-title,.student-details,.summary,.behavior-panel,.remark,.signatures,.grade-key { margin-top:.4rem; margin-bottom:.4rem; }
+            .report-title,.student-details,.summary,.behavior-panel,.remark,.signatures,.grade-key { margin-top:.25rem; margin-bottom:.25rem; }
             .report-title { font-size:12pt; }
-            .student-details { gap:0 .45rem; padding:.3rem; }
+            .student-details { gap:0 .35rem; margin:.15rem 0; padding:.2rem; font-size:8pt; }
+            .student-attendance table { margin-top:0; }
             .summary { gap:.25rem; margin:.2rem 0; }
             .summary div { padding:.15rem; font-size:8pt; line-height:1.1; }
             .summary strong { margin-bottom:.1rem; font-size:7.5pt; }
-            .report-footer { padding:.35rem; }
+            .behavior-panel { margin:.2rem 0; }
+            .behavior-panel h3 { margin:.15rem 0; font-size:8pt; }
+            .behavior-groups { gap:.4rem; }
+            .behavior-group h4 { margin:.1rem 0; font-size:7.5pt; }
+            .behavior-group table { font-size:7pt; }
+            .report-footer { gap:.1rem .25rem; margin:.1rem 0 0; padding:.1rem .2rem; font-size:6.5pt; line-height:1; }
+            .report-footer h3 { margin:0; font-size:7pt; }
         }
         @media screen and (max-width:640px) {
             body { padding:.5rem; }
