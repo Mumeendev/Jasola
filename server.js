@@ -751,11 +751,21 @@ async function loadReceptionSheet(req, res) {
     const [subjectsResult, learnersResult, marksResult, skillsResult, attendanceResult, commentsResult] = await Promise.all([
       pool.query(
         `SELECT DISTINCT s.id, s.name, s.class_name, s.stream
-         FROM allocations a
-         JOIN subjects s ON s.id = a.subject_id
-         WHERE a.class_id = $1 AND s.is_active = TRUE
+         FROM subjects s
+         WHERE s.is_active = TRUE
+           AND (
+             EXISTS (
+               SELECT 1 FROM allocations a
+               WHERE a.class_id = $1 AND a.subject_id = s.id
+             )
+             OR EXISTS (
+               SELECT 1 FROM reception_results rr
+               WHERE rr.class_id = $1 AND rr.subject_id = s.id
+                 AND rr.term = $2 AND rr.session_year = $3
+             )
+           )
          ORDER BY s.name`,
-        [classId]
+        [classId, term.trim(), sessionYear.trim()]
       ),
       pool.query(
         `SELECT id, surname, othername, admission_number
@@ -765,9 +775,8 @@ async function loadReceptionSheet(req, res) {
       pool.query(
         `SELECT learner_id, subject_id, mark
          FROM reception_results
-         WHERE class_id = $1 AND term = $2 AND session_year = $3
-           AND updated_by = $4`,
-        [classId, term.trim(), sessionYear.trim(), classResult.rows[0].class_teacher]
+         WHERE class_id = $1 AND term = $2 AND session_year = $3`,
+        [classId, term.trim(), sessionYear.trim()]
       ),
       pool.query(
         `SELECT learner_id, literacy_skill, number_skill, writing_skill,
@@ -997,9 +1006,20 @@ app.put('/api/reception/sheet', requireRole('admin', 'teacher'), async (req, res
     );
     const subjectsResult = await client.query(
       `SELECT DISTINCT s.id, s.class_name, s.stream
-       FROM allocations a JOIN subjects s ON s.id = a.subject_id
-       WHERE a.class_id = $1 AND s.is_active = TRUE`,
-      [classId]
+       FROM subjects s
+       WHERE s.is_active = TRUE
+         AND (
+           EXISTS (
+             SELECT 1 FROM allocations a
+             WHERE a.class_id = $1 AND a.subject_id = s.id
+           )
+           OR EXISTS (
+             SELECT 1 FROM reception_results rr
+             WHERE rr.class_id = $1 AND rr.subject_id = s.id
+               AND rr.term = $2 AND rr.session_year = $3
+           )
+         )`,
+      [classId, term.trim(), sessionYear.trim()]
     );
     const learnerIds = new Set(learnersResult.rows.map(learner => learner.id));
     const subjectIds = new Set(subjectsResult.rows
