@@ -11,15 +11,15 @@
         .toolbar { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1rem; }
         .toolbar button,.toolbar a { padding:.7rem 1rem; border:0; border-radius:5px; background:#2c5282; color:#fff; text-decoration:none; cursor:pointer; }
         #status { color:#4a5568; }
-        .report-card { min-height:250mm; margin:0 auto 1.5rem; padding:12mm; background:#fff; border:1px solid #cbd5e0; box-shadow:0 3px 12px #00000012; }
+        .report-card { width:190mm; max-width:100%; min-height:277mm; margin:0 auto 1.5rem; padding:12mm; background:#fff; border:1px solid #cbd5e0; box-shadow:0 3px 12px #00000012; }
         .school-header { text-align:center; border-bottom:3px double #2c5282; padding-bottom:.7rem; }
         .school-header h1 { margin:.2rem; color:#1a365d; font-size:22pt; letter-spacing:.06em; }
         .school-header p { margin:.2rem; font-size:10pt; color:#4a5568; }
         .school-header .school-levels { display:flex; justify-content:center; align-items:center; gap:.7rem; font-weight:700; letter-spacing:.08em; color:#2c5282; }
         .school-header .school-levels span + span { padding-left:.7rem; border-left:2px solid #2c5282; }
         .school-header .school-address { font-size:9pt; }
-        .school-brand { display:flex; flex-direction:column; align-items:center; gap:.3rem; }
-        .school-logo { width:82px; height:82px; object-fit:contain; }
+        .school-brand { position:relative; display:flex; flex-direction:column; align-items:center; gap:.3rem; min-height:70px; padding-right:70px; }
+        .school-logo { position:absolute; top:50%; right:0; width:62px; height:62px; object-fit:contain; transform:translateY(-50%); }
         .report-title { margin:1rem 0; text-align:center; text-transform:uppercase; letter-spacing:.12em; }
         .student-details { display:grid; grid-template-columns:2fr 1fr 1fr 90px; gap:.55rem 1rem; margin:1rem 0; padding:.8rem; border:1px solid #a0aec0; background:#f7fafc; }
         .student-details strong { color:#2d3748; }
@@ -55,11 +55,15 @@
             body { padding:0; background:#fff; }
             main { max-width:none; }
             .toolbar,#status { display:none !important; }
-            .report-card { min-height:0; margin:0; padding:3mm; border:0; box-shadow:none; break-after:page; page-break-after:always; }
+            .report-card { width:190mm; max-width:none; height:277mm; min-height:0; margin:0; padding:3mm; border:0; box-shadow:none; break-after:page; page-break-after:always; transform:scale(var(--print-scale, 1)); transform-origin:top center; }
             .report-card:last-child { break-after:auto; page-break-after:auto; }
             th { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+            th,td { padding:2px 3px; }
+            .scores-table { font-size:7pt; }
+            .report-title,.student-details,.summary,.behavior-panel,.remark,.signatures,.grade-key { margin-top:.4rem; margin-bottom:.4rem; }
+            .summary div,.report-footer { padding:.35rem; }
         }
-        @media (max-width:640px) {
+        @media screen and (max-width:640px) {
             body { padding:.5rem; }
             .report-card { padding:1rem; }
             .student-details { grid-template-columns:1fr 1fr; }
@@ -68,7 +72,6 @@
             .report-card .student-passport { grid-column:2; grid-row:1 / span 2; }
             .summary { grid-template-columns:1fr 1fr; }
             .behavior-groups { grid-template-columns:1fr; }
-            .school-logo { width:62px; height:62px; }
             .school-brand { gap:.3rem; }
             .school-header h1 { font-size:16pt; }
         }
@@ -130,6 +133,26 @@
             row.appendChild(cell);
             return cell;
         }
+
+        function fitReportsToPrintPages() {
+            reports.querySelectorAll('.report-card').forEach(card => {
+                const availableHeight = card.clientHeight;
+                const contentHeight = card.scrollHeight;
+                const scale = availableHeight && contentHeight > availableHeight
+                    ? availableHeight / contentHeight
+                    : 1;
+                card.style.setProperty('--print-scale', String(scale));
+            });
+        }
+
+        function clearReportPrintFit() {
+            reports.querySelectorAll('.report-card').forEach(card => {
+                card.style.removeProperty('--print-scale');
+            });
+        }
+
+        window.addEventListener('beforeprint', fitReportsToPrintPages);
+        window.addEventListener('afterprint', clearReportPrintFit);
 
         function makeReport(learner, subjects, scoresByKey, commentsByLearner, behaviorsByLearner,
             behaviorSkillGroups, attendanceByLearner, positionsBySubject, classInfo,
