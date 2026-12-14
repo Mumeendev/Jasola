@@ -288,11 +288,15 @@ async function initializeDatabase() {
         subject_id INTEGER NOT NULL REFERENCES subjects(id),
         term VARCHAR(50) NOT NULL,
         session_year VARCHAR(50) NOT NULL,
-        mark SMALLINT CHECK (mark >= 1 AND mark <= 5),
+        mark SMALLINT CHECK (mark >= 0 AND mark <= 50),
         updated_by VARCHAR(255) REFERENCES users(username),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (learner_id, subject_id, term, session_year)
       );
+      ALTER TABLE reception_results
+        DROP CONSTRAINT IF EXISTS reception_results_mark_check;
+      ALTER TABLE reception_results
+        ADD CONSTRAINT reception_results_mark_check CHECK (mark >= 0 AND mark <= 50);
       CREATE TABLE IF NOT EXISTS reception_learner_skills (
         id SERIAL PRIMARY KEY,
         learner_id INTEGER NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
@@ -785,12 +789,8 @@ async function loadReceptionSheet(req, res) {
         [classId, term.trim(), sessionYear.trim()]
       )
     ]);
-    const subjectsWithMarks = new Set(marksResult.rows
-      .filter(mark => mark.mark !== null)
-      .map(mark => mark.subject_id));
     const subjects = subjectsResult.rows.filter(subject =>
-      isSubjectAllowedForClass(subject, classResult.rows[0]) &&
-      subjectsWithMarks.has(subject.id)
+      isSubjectAllowedForClass(subject, classResult.rows[0])
     );
     res.json({
       class: classResult.rows[0],
@@ -959,8 +959,8 @@ app.put('/api/reception/sheet', requireRole('admin', 'teacher'), async (req, res
       const subjectId = Number(item && item.subjectId);
       const mark = item && item.mark;
       if (!Number.isInteger(subjectId) || subjectId <= 0 ||
-          !(mark === null || (Number.isInteger(Number(mark)) && Number(mark) >= 1 && Number(mark) <= 50))) {
-        return res.status(400).json({ error: 'Reception marks must be blank or a whole number from 1 to 50.' });
+          !(mark === null || (Number.isInteger(Number(mark)) && Number(mark) >= 0 && Number(mark) <= 50))) {
+        return res.status(400).json({ error: 'Reception marks must be blank or a whole number from 0 to 50.' });
       }
       normalizedRows.push({ learnerId, subjectId, mark: mark === null ? null : Number(mark) });
     }

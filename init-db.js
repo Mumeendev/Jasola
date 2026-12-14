@@ -168,11 +168,17 @@ async function init() {
         subject_id INTEGER NOT NULL REFERENCES subjects(id),
         term VARCHAR(50) NOT NULL,
         session_year VARCHAR(50) NOT NULL,
-        mark SMALLINT CHECK (mark >= 1 AND mark <= 5),
+        mark SMALLINT CHECK (mark >= 0 AND mark <= 50),
         updated_by VARCHAR(255) REFERENCES users(username),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (learner_id, subject_id, term, session_year)
       );
+    `);
+    await client.query(`
+      ALTER TABLE reception_results
+        DROP CONSTRAINT IF EXISTS reception_results_mark_check;
+      ALTER TABLE reception_results
+        ADD CONSTRAINT reception_results_mark_check CHECK (mark >= 0 AND mark <= 50);
     `);
     await client.query(`
       CREATE TABLE IF NOT EXISTS reception_learner_skills (

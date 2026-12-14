@@ -24,7 +24,7 @@
         th { background:#1f4e78; color:#fff; }
         th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
         .mark-scale { display:block; margin-top:.3rem; font-size:.75rem; font-weight:400; }
-        td select { min-width:65px; width:100%; }
+        td select,.subject-mark { min-width:65px; width:100%; }
         h2 { margin:1.25rem 0 .4rem; color:#1a365d; }
         .skill-table { min-width:900px; }
         .learner-comments { display:grid; gap:.75rem; }
@@ -55,7 +55,7 @@
         <header>
             <div>
                 <h1>Upload Reception Results</h1>
-                <p>Enter subject marks and skill ratings separately for each learner. Subject marks use 1–50; skill ratings use 1–5. Leave unassessed scores blank.</p>
+                <p>Enter each subject mark out of 50 and skill ratings separately for each learner. Subject marks use 0–50; skill ratings use 1–5. Leave unassessed scores blank.</p>
             </div>
             <a class="button secondary" id="back-link" href="more-options.html">More Options</a>
         </header>
@@ -240,17 +240,17 @@
             return select;
         }
 
-        function addSubjectMarkSelect(cell, label, value) {
-            const select = document.createElement('select');
-            select.className = 'subject-mark';
-            select.setAttribute('aria-label', label);
-            select.add(new Option('—', ''));
-            for (let mark = 50; mark >= 1; mark -= 1) {
-                select.add(new Option(String(mark), String(mark)));
-            }
-            select.value = value === null || value === undefined ? '' : String(value);
-            cell.appendChild(select);
-            return select;
+        function addSubjectMarkInput(cell, label, value) {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.className = 'subject-mark';
+            input.min = '0';
+            input.max = '50';
+            input.step = '1';
+            input.setAttribute('aria-label', label);
+            input.value = value === null || value === undefined ? '' : String(value);
+            cell.appendChild(input);
+            return input;
         }
 
         function updateSummary() {
@@ -458,10 +458,10 @@
                 data.subjects.forEach(subject => {
                     const cell = document.createElement('td');
                     const mark = savedMarks.get(`${learner.id}:${subject.id}`);
-                    const select = addSubjectMarkSelect(cell,
+                    const input = addSubjectMarkInput(cell,
                         `${subject.name} mark for ${learnerName(learner)}`, mark);
-                    select.dataset.subjectId = String(subject.id);
-                    select.addEventListener('change', updateSummary);
+                    input.dataset.subjectId = String(subject.id);
+                    input.addEventListener('input', updateSummary);
                     row.appendChild(cell);
                 });
                 ['mark-obtained', 'mark-obtainable', 'total-percent'].forEach(className => {
@@ -514,6 +514,12 @@
 
         document.getElementById('save-button').addEventListener('click', async event => {
             const button = event.currentTarget;
+            const markInputs = [...markBody.querySelectorAll('.subject-mark')];
+            const invalidMark = markInputs.find(input => !input.checkValidity());
+            if (invalidMark) {
+                invalidMark.reportValidity();
+                return;
+            }
             button.disabled = true;
             try {
                 const rows = currentSheet.learners.map(learner => {
@@ -539,9 +545,9 @@
                     };
                     return {
                         learnerId: learner.id,
-                        marks: [...markRow.querySelectorAll('.subject-mark')].map(select => ({
-                            subjectId: Number(select.dataset.subjectId),
-                            mark: select.value ? Number(select.value) : null
+                        marks: [...markRow.querySelectorAll('.subject-mark')].map(input => ({
+                            subjectId: Number(input.dataset.subjectId),
+                            mark: input.value === '' ? null : Number(input.value)
                         })),
                         skills: { ratings },
                         ...(attendance ? { attendance } : {}),
