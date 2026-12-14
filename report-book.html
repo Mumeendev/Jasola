@@ -62,8 +62,11 @@
             .scores-table { font-size:7pt; }
             .report-title,.student-details,.summary,.behavior-panel,.remark,.signatures,.grade-key { margin-top:.4rem; margin-bottom:.4rem; }
             .report-title { font-size:12pt; }
-            .student-details { gap:.2rem .45rem; padding:.3rem; }
-            .summary div,.report-footer { padding:.35rem; }
+            .student-details { gap:0 .45rem; padding:.3rem; }
+            .summary { gap:.25rem; margin:.2rem 0; }
+            .summary div { padding:.15rem; font-size:8pt; line-height:1.1; }
+            .summary strong { margin-bottom:.1rem; font-size:7.5pt; }
+            .report-footer { padding:.35rem; }
         }
         @media screen and (max-width:640px) {
             body { padding:.5rem; }
@@ -140,8 +143,9 @@
             reports.querySelectorAll('.report-card').forEach(card => {
                 const availableHeight = card.clientHeight;
                 const contentHeight = card.scrollHeight;
-                const scale = availableHeight && contentHeight > availableHeight
-                    ? availableHeight / contentHeight
+                const fitHeight = Math.max(1, availableHeight - 8);
+                const scale = availableHeight && contentHeight > fitHeight
+                    ? fitHeight / contentHeight
                     : 1;
                 card.style.setProperty('--print-scale', String(scale));
             });
