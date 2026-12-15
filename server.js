@@ -821,6 +821,75 @@ async function loadReceptionSheet(req, res) {
 app.get('/api/reception/sheet', requireRole('admin', 'teacher'), loadReceptionSheet);
 app.get('/api/reception/print-sheet', requireRole('admin'), loadReceptionSheet);
 
+app.put('/api/reception/resumption-dates', requireRole('admin'), async (req, res) => {
+  const classId = Number(req.body.classId);
+  const { term, sessionYear, learners } = req.body;
+  if (!Number.isInteger(classId) || classId <= 0 ||
+      typeof term !== 'string' || !term.trim() ||
+      typeof sessionYear !== 'string' || !sessionYear.trim() ||
+      !Array.isArray(learners) || !learners.length) {
+    return res.status(400).json({ error: 'Select a Reception class, term, session, and learners.' });
+  }
+
+  const rows = [];
+  for (const learner of learners) {
+    const learnerId = Number(learner && learner.learnerId);
+    const date = learner && learner.resumptionDate;
+    if (!Number.isInteger(learnerId) || learnerId <= 0 ||
+        !(date === null || (typeof date === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+          !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
+          new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date))) {
+      return res.status(400).json({ error: 'Enter a valid resumption date for every learner.' });
+    }
+    rows.push({ learnerId, resumptionDate: date });
+  }
+  if (new Set(rows.map(row => row.learnerId)).size !== rows.length) {
+    return res.status(400).json({ error: 'A learner appears more than once in the resumption-date list.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const classResult = await client.query(
+      'SELECT id, class_name FROM classes WHERE id = $1 AND is_active = TRUE',
+      [classId]
+    );
+    if (!classResult.rows.length || !isReceptionClassName(classResult.rows[0].class_name)) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Reception class not found.' });
+    }
+    const learnerResult = await client.query(
+      'SELECT id FROM learners WHERE class_id = $1 AND id = ANY($2::int[])',
+      [classId, rows.map(row => row.learnerId)]
+    );
+    if (learnerResult.rows.length !== rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Every learner must belong to the selected Reception class.' });
+    }
+    for (const row of rows) {
+      await client.query(
+        `INSERT INTO learner_attendance
+           (learner_id, class_id, term, session_year, days_school_open, days_present, resumption_date, updated_by)
+         VALUES ($1, $2, $3, $4, 0, 0, $5, $6)
+         ON CONFLICT (learner_id, class_id, term, session_year)
+         DO UPDATE SET resumption_date = EXCLUDED.resumption_date,
+           updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+        [row.learnerId, classId, term.trim(), sessionYear.trim(),
+          row.resumptionDate, req.user.username]
+      );
+    }
+    await client.query('COMMIT');
+    res.json({ success: true, saved: rows.length });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Saving Reception resumption dates failed:', err);
+    res.status(500).json({ error: 'Unable to save Reception resumption dates.' });
+  } finally {
+    client.release();
+  }
+});
+
 const receptionSkillKeys = new Set([
   'recognitionOfAlphabets', 'readingAbility', 'reciteRhymePoem', 'recognitionOfObjectNames',
   'recognitionOfNumbers', 'counting', 'numberSequenceQuantitative', 'simpleNumberManipulation',

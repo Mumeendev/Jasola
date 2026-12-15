@@ -42,6 +42,8 @@
         .report-comment { margin:.5rem 0; padding:.65rem; border:1px solid #718096; }
         .report-comment h2 { margin:0 0 .4rem; }
         .report-comment p { margin:0; white-space:pre-wrap; }
+        .resumption-date { width:100%; min-width:0; padding:.25rem; }
+        .print-resumption-date { display:none; }
         @page { size: A4 portrait; margin: 8mm; }
         @media print {
             body { padding: 0; background: #fff; }
@@ -75,6 +77,8 @@
             .report-comment h2 { margin:0 0 .2rem; }
             .summary { gap:.35rem; margin-top:.4rem; font-size:8pt; }
             .summary div { padding:.35rem; }
+            .resumption-date { display:none; }
+            .print-resumption-date { display:inline; }
             th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
         }
         @media (max-width: 600px) {
@@ -91,6 +95,7 @@
     <main>
         <div class="toolbar">
             <a class="button secondary" href="more-options.html">More Options</a>
+            <button type="button" id="save-resumption-dates-button" disabled>Save Resumption Dates</button>
             <button type="button" id="print-button" disabled>Print Reception Results</button>
         </div>
         <form id="selection-form" class="filters">
@@ -132,6 +137,8 @@
         const results = document.getElementById('results');
         const status = document.getElementById('status');
         const printButton = document.getElementById('print-button');
+        const saveResumptionDatesButton = document.getElementById('save-resumption-dates-button');
+        let resumptionDatesDirty = false;
         const skillGroups = [
             {
                 title: 'Literacy Skills',
@@ -362,9 +369,26 @@
                 createCell(attendanceRow, attendance && attendance.days_present);
                 createCell(attendanceRow, attendance &&
                     Number(attendance.days_school_open) - Number(attendance.days_present));
-                createCell(attendanceRow, attendance && attendance.resumption_date
+                const resumptionDateCell = document.createElement('td');
+                const resumptionDateInput = document.createElement('input');
+                resumptionDateInput.type = 'date';
+                resumptionDateInput.className = 'resumption-date';
+                resumptionDateInput.dataset.learnerId = String(learner.id);
+                resumptionDateInput.value = attendance && attendance.resumption_date
                     ? String(attendance.resumption_date).slice(0, 10)
-                    : null);
+                    : '';
+                resumptionDateInput.setAttribute('aria-label',
+                    `Resumption date for ${learner.surname} ${learner.othername}`);
+                const printResumptionDate = document.createElement('span');
+                printResumptionDate.className = 'print-resumption-date';
+                printResumptionDate.textContent = resumptionDateInput.value || '—';
+                resumptionDateInput.addEventListener('input', () => {
+                    printResumptionDate.textContent = resumptionDateInput.value || '—';
+                    resumptionDatesDirty = true;
+                    saveResumptionDatesButton.disabled = false;
+                });
+                resumptionDateCell.append(resumptionDateInput, printResumptionDate);
+                attendanceRow.appendChild(resumptionDateCell);
                 attendanceBody.appendChild(attendanceRow);
                 attendanceTable.appendChild(attendanceBody);
                 card.appendChild(attendanceTable);
@@ -472,6 +496,8 @@
             });
 
             printButton.disabled = !data.learners.length;
+            saveResumptionDatesButton.disabled = true;
+            resumptionDatesDirty = false;
             status.textContent = data.learners.length
                 ? `${data.learners.length} individual Reception report card(s) ready to print.`
                 : 'No learners are registered in this class.';
@@ -480,6 +506,8 @@
         document.getElementById('selection-form').addEventListener('submit', async event => {
             event.preventDefault();
             printButton.disabled = true;
+            saveResumptionDatesButton.disabled = true;
+            resumptionDatesDirty = false;
             results.replaceChildren();
             status.textContent = 'Loading Reception report cards…';
             try {
@@ -498,7 +526,41 @@
             }
         });
 
-        printButton.addEventListener('click', () => {
+        async function saveResumptionDates() {
+            const dateInputs = [...results.querySelectorAll('.resumption-date')];
+            if (!dateInputs.length) return false;
+            saveResumptionDatesButton.disabled = true;
+            try {
+                const baseUrl = await window.resolvePortalApiBase();
+                const response = await fetch(`${baseUrl}/api/reception/resumption-dates`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: Number(classSelect.value),
+                        term: document.getElementById('term').value,
+                        sessionYear: document.getElementById('session').value.trim(),
+                        learners: dateInputs.map(input => ({
+                            learnerId: Number(input.dataset.learnerId),
+                            resumptionDate: input.value || null
+                        }))
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to save resumption dates.');
+                resumptionDatesDirty = false;
+                status.textContent = `Saved resumption dates for ${data.saved} learner(s).`;
+                return true;
+            } catch (error) {
+                status.textContent = error.message || 'Unable to save resumption dates.';
+                saveResumptionDatesButton.disabled = false;
+                return false;
+            }
+        }
+
+        saveResumptionDatesButton.addEventListener('click', saveResumptionDates);
+
+        printButton.addEventListener('click', async () => {
+            if (resumptionDatesDirty && !(await saveResumptionDates())) return;
             fitReceptionCardsToPrintPages();
             window.print();
         });
