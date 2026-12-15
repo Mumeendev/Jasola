@@ -313,9 +313,6 @@
                         input.step = '1';
                         input.className = `attendance-input ${className}`;
                         input.value = value === null || value === undefined ? '' : String(value);
-                        if (role === 'teacher' && className === 'days-open') {
-                            input.readOnly = true;
-                        }
                         input.setAttribute('aria-label', `${className.replace('-', ' ')} for ${learnerName(learner)}`);
                         cell.appendChild(input);
                         row.appendChild(cell);
@@ -535,11 +532,11 @@
                         ])
                     );
                     const attendance = {
+                        daysSchoolOpen: attendanceRow.querySelector('.days-open').value === ''
+                            ? null : Number(attendanceRow.querySelector('.days-open').value),
                         daysPresent: attendanceRow.querySelector('.days-present').value === ''
                             ? null : Number(attendanceRow.querySelector('.days-present').value),
                         ...(role === 'admin' ? {
-                            daysSchoolOpen: attendanceRow.querySelector('.days-open').value === ''
-                                ? null : Number(attendanceRow.querySelector('.days-open').value),
                             resumptionDate: attendanceRow.querySelector('.resumption-date').value || null
                         } : {})
                     };
