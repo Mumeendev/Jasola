@@ -16,6 +16,9 @@
         button, .button { display: inline-block; padding: .7rem 1rem; border: 0; border-radius: 5px; background: #2c5282; color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
         button:disabled { opacity: .6; cursor: wait; }
         .button.secondary { background: #4a5568; }
+        .school-fee-control { display: grid; gap: .35rem; font-weight: 600; }
+        .school-fee-control input { min-width: 150px; }
+        .print-school-fee { margin: .2rem; }
         #status { min-height: 1.5rem; color: #4a5568; }
         .report-card { width: 100%; margin: 0 auto 1.5rem; padding: 12mm; background: #fff; border: 1px solid #cbd5e0; }
         .school-heading { text-align: center; border-bottom: 2px solid #2c5282; margin-bottom: 1rem; padding-bottom: .75rem; }
@@ -95,6 +98,11 @@
     <main>
         <div class="toolbar">
             <a class="button secondary" href="more-options.html">More Options</a>
+            <label class="school-fee-control" for="school-fee">School fees
+                <input id="school-fee" type="number" min="0" step="0.01" inputmode="decimal"
+                       aria-label="School fees for the selected class, term, and session">
+            </label>
+            <button type="button" id="save-school-fee-button" disabled>Save School Fees</button>
             <button type="button" id="save-resumption-dates-button" disabled>Save Resumption Dates</button>
             <button type="button" id="print-button" disabled>Print Reception Results</button>
         </div>
@@ -137,7 +145,10 @@
         const results = document.getElementById('results');
         const status = document.getElementById('status');
         const printButton = document.getElementById('print-button');
+        const schoolFeeInput = document.getElementById('school-fee');
+        const saveSchoolFeeButton = document.getElementById('save-school-fee-button');
         const saveResumptionDatesButton = document.getElementById('save-resumption-dates-button');
+        let schoolFeeDirty = false;
         let resumptionDatesDirty = false;
         const skillGroups = [
             {
@@ -334,7 +345,10 @@
                 title.textContent = 'RECEPTION RESULTS';
                 const address = document.createElement('p');
                 address.textContent = '9A Temidire Street, Ganmo, Kwara State';
-                heading.append(logo, schoolName, title, address);
+                const schoolFee = document.createElement('p');
+                schoolFee.className = 'print-school-fee';
+                schoolFee.textContent = `School fees: ${formatSchoolFee(data.schoolFee)}`;
+                heading.append(logo, schoolName, title, address, schoolFee);
                 card.appendChild(heading);
 
                 const details = document.createElement('div');
@@ -496,6 +510,11 @@
             });
 
             printButton.disabled = !data.learners.length;
+            schoolFeeInput.value = data.schoolFee === null || data.schoolFee === undefined
+                ? ''
+                : String(data.schoolFee);
+            saveSchoolFeeButton.disabled = false;
+            schoolFeeDirty = false;
             saveResumptionDatesButton.disabled = true;
             resumptionDatesDirty = false;
             status.textContent = data.learners.length
@@ -506,7 +525,9 @@
         document.getElementById('selection-form').addEventListener('submit', async event => {
             event.preventDefault();
             printButton.disabled = true;
+            saveSchoolFeeButton.disabled = true;
             saveResumptionDatesButton.disabled = true;
+            schoolFeeDirty = false;
             resumptionDatesDirty = false;
             results.replaceChildren();
             status.textContent = 'Loading Reception report cards…';
@@ -525,6 +546,51 @@
                 status.textContent = error.message || 'Unable to load Reception report cards.';
             }
         });
+
+        function formatSchoolFee(value) {
+            if (value === null || value === undefined || value === '') return '—';
+            return new Intl.NumberFormat('en-NG', {
+                style: 'currency',
+                currency: 'NGN'
+            }).format(Number(value));
+        }
+
+        schoolFeeInput.addEventListener('input', () => {
+            schoolFeeDirty = true;
+            saveSchoolFeeButton.disabled = false;
+        });
+
+        async function saveSchoolFee() {
+            if (!schoolFeeInput.reportValidity()) return false;
+            saveSchoolFeeButton.disabled = true;
+            try {
+                const baseUrl = await window.resolvePortalApiBase();
+                const response = await fetch(`${baseUrl}/api/reception/school-fees`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        classId: Number(classSelect.value),
+                        term: document.getElementById('term').value,
+                        sessionYear: document.getElementById('session').value.trim(),
+                        schoolFee: schoolFeeInput.value === '' ? null : schoolFeeInput.value
+                    })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to save school fees.');
+                results.querySelectorAll('.print-school-fee').forEach(element => {
+                    element.textContent = `School fees: ${formatSchoolFee(data.schoolFee)}`;
+                });
+                schoolFeeDirty = false;
+                status.textContent = 'School fees saved.';
+                return true;
+            } catch (error) {
+                status.textContent = error.message || 'Unable to save school fees.';
+                saveSchoolFeeButton.disabled = false;
+                return false;
+            }
+        }
+
+        saveSchoolFeeButton.addEventListener('click', saveSchoolFee);
 
         async function saveResumptionDates() {
             const dateInputs = [...results.querySelectorAll('.resumption-date')];
@@ -561,6 +627,7 @@
 
         printButton.addEventListener('click', async () => {
             if (resumptionDatesDirty && !(await saveResumptionDates())) return;
+            if (schoolFeeDirty && !(await saveSchoolFee())) return;
             fitReceptionCardsToPrintPages();
             window.print();
         });

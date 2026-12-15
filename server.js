@@ -132,7 +132,7 @@ function subjectCategoryForClass(className) {
 }
 
 function isReceptionClassName(className) {
-  return /reception|\bkg\s*[-.]?\s*(?:one|1)\b/i.test(className);
+  return /reception|\bkg\s*[-.]?\s*(?:one|1)\b|creche\s*26\s*\/\s*27/i.test(className);
 }
 
 function isSubjectAllowedForClass(subject, classRow) {
@@ -199,6 +199,9 @@ async function initializeDatabase() {
         SELECT 1 FROM classes
         WHERE class_name ~* '(^|[^[:alnum:]])kg[[:space:].-]*(one|1)([^[:alnum:]]|$)'
       )
+      ON CONFLICT (class_name, section) DO NOTHING;
+      INSERT INTO classes (class_name, section)
+      VALUES ('Creche 26/27', 'General')
       ON CONFLICT (class_name, section) DO NOTHING;
 
       CREATE TABLE IF NOT EXISTS subjects (
@@ -363,6 +366,18 @@ async function initializeDatabase() {
         updated_by VARCHAR(255) REFERENCES users(username),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (learner_id, class_id, term, session_year)
+      );
+      ALTER TABLE learner_attendance
+        ADD COLUMN IF NOT EXISTS resumption_date DATE;
+      CREATE TABLE IF NOT EXISTS reception_result_settings (
+        id SERIAL PRIMARY KEY,
+        class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+        term VARCHAR(50) NOT NULL,
+        session_year VARCHAR(50) NOT NULL,
+        school_fee NUMERIC(10, 2),
+        updated_by VARCHAR(255) REFERENCES users(username),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (class_id, term, session_year)
       );
     `);
     await client.query(`
@@ -712,7 +727,8 @@ app.put('/api/reception/classes/:id/teacher', requireRole('admin'), async (req, 
        FROM users u
        WHERE c.id = $1 AND c.is_active = TRUE
          AND (c.class_name ILIKE '%reception%' OR
-              c.class_name ~* '(^|[^[:alnum:]])kg[[:space:].-]*(one|1)([^[:alnum:]]|$)')
+              c.class_name ~* '(^|[^[:alnum:]])kg[[:space:].-]*(one|1)([^[:alnum:]]|$)' OR
+              c.class_name ~* '(^|[^[:alnum:]])creche[[:space:]]*26[[:space:]]*/[[:space:]]*27([^[:alnum:]]|$)')
          AND u.username = $2 AND u.role = 'teacher'
        RETURNING c.id, c.class_name, c.section, c.class_teacher`,
       [classId, teacherUsername]
@@ -748,7 +764,7 @@ async function loadReceptionSheet(req, res) {
         classResult.rows[0].class_teacher !== req.user.username) {
       return res.status(403).json({ error: 'You are not assigned to this Reception class.' });
     }
-    const [subjectsResult, learnersResult, marksResult, skillsResult, attendanceResult, commentsResult] = await Promise.all([
+    const [subjectsResult, learnersResult, marksResult, skillsResult, attendanceResult, commentsResult, settingsResult] = await Promise.all([
       pool.query(
         `SELECT DISTINCT s.id, s.name, s.class_name, s.stream
          FROM subjects s
@@ -796,6 +812,12 @@ async function loadReceptionSheet(req, res) {
          FROM learner_comments
          WHERE class_id = $1 AND term = $2 AND session_year = $3`,
         [classId, term.trim(), sessionYear.trim()]
+      ),
+      pool.query(
+        `SELECT school_fee
+         FROM reception_result_settings
+         WHERE class_id = $1 AND term = $2 AND session_year = $3`,
+        [classId, term.trim(), sessionYear.trim()]
       )
     ]);
     const subjects = subjectsResult.rows.filter(subject =>
@@ -810,7 +832,8 @@ async function loadReceptionSheet(req, res) {
       ),
       skills: skillsResult.rows,
       attendance: attendanceResult.rows,
-      comments: commentsResult.rows
+      comments: commentsResult.rows,
+      schoolFee: settingsResult.rows[0] ? settingsResult.rows[0].school_fee : null
     });
   } catch (err) {
     console.error('Loading the Reception result sheet failed:', err);
@@ -820,6 +843,44 @@ async function loadReceptionSheet(req, res) {
 
 app.get('/api/reception/sheet', requireRole('admin', 'teacher'), loadReceptionSheet);
 app.get('/api/reception/print-sheet', requireRole('admin'), loadReceptionSheet);
+
+app.put('/api/reception/school-fees', requireRole('admin'), async (req, res) => {
+  const classId = Number(req.body.classId);
+  const { term, sessionYear, schoolFee } = req.body;
+  const feeIsValid = schoolFee === null ||
+    (typeof schoolFee === 'string' &&
+      /^\d{1,8}(?:\.\d{1,2})?$/.test(schoolFee) &&
+      Number.isFinite(Number(schoolFee)));
+  if (!Number.isInteger(classId) || classId <= 0 ||
+      typeof term !== 'string' || !term.trim() ||
+      typeof sessionYear !== 'string' || !sessionYear.trim() ||
+      !feeIsValid) {
+    return res.status(400).json({ error: 'Enter valid class, term, session, and school fees.' });
+  }
+  try {
+    const classResult = await pool.query(
+      'SELECT id, class_name FROM classes WHERE id = $1 AND is_active = TRUE',
+      [classId]
+    );
+    if (!classResult.rows.length || !isReceptionClassName(classResult.rows[0].class_name)) {
+      return res.status(404).json({ error: 'Reception class not found.' });
+    }
+    const result = await pool.query(
+      `INSERT INTO reception_result_settings
+         (class_id, term, session_year, school_fee, updated_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (class_id, term, session_year)
+       DO UPDATE SET school_fee = EXCLUDED.school_fee,
+         updated_by = EXCLUDED.updated_by, updated_at = NOW()
+       RETURNING school_fee`,
+      [classId, term.trim(), sessionYear.trim(), schoolFee, req.user.username]
+    );
+    res.json({ success: true, schoolFee: result.rows[0].school_fee });
+  } catch (err) {
+    console.error('Saving Reception school fees failed:', err);
+    res.status(500).json({ error: 'Unable to save Reception school fees.' });
+  }
+});
 
 app.put('/api/reception/resumption-dates', requireRole('admin'), async (req, res) => {
   const classId = Number(req.body.classId);
@@ -1487,6 +1548,30 @@ app.delete('/api/learners/:id', requireRole('admin'), async (req, res) => {
   } catch (err) {
     console.error('Deleting learner failed:', err);
     res.status(500).json({ error: 'Unable to remove learner.' });
+  }
+});
+
+app.put('/api/learners/:id', requireRole('admin'), async (req, res) => {
+  const learnerId = Number(req.params.id);
+  const { surname, othername } = req.body;
+  if (!Number.isInteger(learnerId) || learnerId <= 0 ||
+      typeof surname !== 'string' || !surname.trim() || surname.trim().length > 255 ||
+      typeof othername !== 'string' || !othername.trim() || othername.trim().length > 255) {
+    return res.status(400).json({ error: 'Enter a valid learner ID, surname, and other name.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE learners
+       SET surname = $1, othername = $2
+       WHERE id = $3
+       RETURNING id, surname, othername`,
+      [surname.trim(), othername.trim(), learnerId]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Learner not found.' });
+    res.json({ success: true, learner: result.rows[0] });
+  } catch (err) {
+    console.error('Updating learner name failed:', err);
+    res.status(500).json({ error: 'Unable to update learner name.' });
   }
 });
 

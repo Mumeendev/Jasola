@@ -30,7 +30,7 @@
         <header>
             <div>
                 <h1>Manage Learners</h1>
-                <p>View learners by class and remove registrations.</p>
+                <p>View, edit learner names, and remove registrations.</p>
             </div>
             <div class="actions">
                 <a class="button" href="add-learner.html">Add Learner</a>
@@ -45,7 +45,7 @@
         <div class="table-wrap">
             <table>
                 <thead>
-                    <tr><th>Surname</th><th>Other name</th><th>Admission number</th><th>Action</th></tr>
+                    <tr><th>Surname</th><th>Other name</th><th>Admission number</th><th>Actions</th></tr>
                 </thead>
                 <tbody id="learners"></tbody>
             </table>
@@ -85,18 +85,85 @@
                         row.appendChild(cell);
                     });
                     const actionCell = document.createElement('td');
+                    const editButton = document.createElement('button');
+                    editButton.type = 'button';
+                    editButton.textContent = 'Edit name';
+                    editButton.addEventListener('click', () => editLearnerName(learner, row));
                     const removeButton = document.createElement('button');
                     removeButton.type = 'button';
                     removeButton.className = 'remove';
                     removeButton.textContent = 'Remove';
                     removeButton.addEventListener('click', () => removeLearner(learner));
-                    actionCell.appendChild(removeButton);
+                    actionCell.append(editButton, document.createTextNode(' '), removeButton);
                     row.appendChild(actionCell);
                     learnerList.appendChild(row);
                 });
                 status.textContent = `${learners.length} learner(s) in this class.`;
             } catch (error) {
                 status.textContent = error.message || 'Unable to load learners.';
+            }
+        }
+
+        function editLearnerName(learner, row) {
+            const surnameInput = document.createElement('input');
+            surnameInput.type = 'text';
+            surnameInput.value = learner.surname;
+            surnameInput.maxLength = 255;
+            surnameInput.required = true;
+            surnameInput.setAttribute('aria-label', `Surname for ${learner.surname} ${learner.othername}`);
+            surnameInput.style.width = '100%';
+
+            const othernameInput = document.createElement('input');
+            othernameInput.type = 'text';
+            othernameInput.value = learner.othername;
+            othernameInput.maxLength = 255;
+            othernameInput.required = true;
+            othernameInput.setAttribute('aria-label', `Other name for ${learner.surname} ${learner.othername}`);
+            othernameInput.style.width = '100%';
+
+            row.cells[0].replaceChildren(surnameInput);
+            row.cells[1].replaceChildren(othernameInput);
+
+            const actionCell = row.cells[3];
+            actionCell.replaceChildren();
+            const saveButton = document.createElement('button');
+            saveButton.type = 'button';
+            saveButton.textContent = 'Save';
+            saveButton.addEventListener('click', () =>
+                saveLearnerName(learner, surnameInput, othernameInput, saveButton)
+            );
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.className = 'remove';
+            cancelButton.textContent = 'Cancel';
+            cancelButton.addEventListener('click', loadLearners);
+            actionCell.append(saveButton, document.createTextNode(' '), cancelButton);
+            surnameInput.focus();
+        }
+
+        async function saveLearnerName(learner, surnameInput, othernameInput, saveButton) {
+            const surname = surnameInput.value.trim();
+            const othername = othernameInput.value.trim();
+            if (!surname || !othername) {
+                status.textContent = 'Surname and other name are required.';
+                return;
+            }
+
+            saveButton.disabled = true;
+            try {
+                const baseUrl = await window.resolvePortalApiBase();
+                const response = await fetch(`${baseUrl}/api/learners/${encodeURIComponent(learner.id)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ surname, othername })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to update learner name.');
+                await loadLearners();
+                status.textContent = `${surname} ${othername}'s name was updated.`;
+            } catch (error) {
+                status.textContent = error.message || 'Unable to update learner name.';
+                saveButton.disabled = false;
             }
         }
 

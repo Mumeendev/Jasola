@@ -59,6 +59,11 @@ async function init() {
       )
       ON CONFLICT (class_name, section) DO NOTHING;
     `);
+    await client.query(`
+      INSERT INTO classes (class_name, section)
+      VALUES ('Creche 26/27', 'General')
+      ON CONFLICT (class_name, section) DO NOTHING;
+    `);
 
     // Create Subjects table (refined)
     await client.query(`
@@ -256,6 +261,18 @@ async function init() {
         updated_by VARCHAR(255) REFERENCES users(username),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (learner_id, class_id, term, session_year)
+      );
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS reception_result_settings (
+        id SERIAL PRIMARY KEY,
+        class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+        term VARCHAR(50) NOT NULL,
+        session_year VARCHAR(50) NOT NULL,
+        school_fee NUMERIC(10, 2),
+        updated_by VARCHAR(255) REFERENCES users(username),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (class_id, term, session_year)
       );
     `);
     await client.query(`
