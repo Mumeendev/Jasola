@@ -32,7 +32,6 @@
         .comment-row textarea { min-height:4rem; padding:.6rem; font:inherit; border:1px solid #a0aec0; border-radius:5px; }
         .comment-row textarea:disabled { background:#edf2f7; }
         .attendance-input { width:90px; min-width:70px; }
-        .date-input { min-width:150px; }
         .summary { display:grid; grid-template-columns:repeat(2,minmax(150px,1fr)); gap:.75rem; margin-top:1rem; }
         .summary div { padding:.7rem; border:1px solid #a0aec0; border-radius:5px; }
         .summary strong { display:block; margin-bottom:.2rem; }
@@ -296,7 +295,7 @@
             head.replaceChildren();
             body.replaceChildren();
             const header = document.createElement('tr');
-            ['Learner', 'Days school open', 'Days present', 'Days absent', 'Resumption date']
+            ['Learner', 'Days school open', 'Days present', 'Days absent']
                 .forEach(label => addCell(header, label, 'th'));
             head.appendChild(header);
             data.learners.forEach(learner => {
@@ -321,19 +320,6 @@
                 const absentCell = document.createElement('td');
                 absentCell.className = 'days-absent';
                 row.appendChild(absentCell);
-                const dateCell = document.createElement('td');
-                const dateInput = document.createElement('input');
-                dateInput.type = 'date';
-                dateInput.className = 'date-input resumption-date';
-                dateInput.value = item.resumption_date
-                    ? String(item.resumption_date).slice(0, 10)
-                    : '';
-                if (role === 'teacher') {
-                    dateInput.disabled = true;
-                }
-                dateInput.setAttribute('aria-label', `Resumption date for ${learnerName(learner)}`);
-                dateCell.appendChild(dateInput);
-                row.appendChild(dateCell);
                 const calculateAbsent = () => {
                     const opened = row.querySelector('.days-open').value;
                     const present = row.querySelector('.days-present').value;
@@ -519,8 +505,12 @@
             }
             button.disabled = true;
             try {
+                const attendanceByLearner = new Map(currentSheet.attendance.map(item => [
+                    item.learner_id, item
+                ]));
                 const rows = currentSheet.learners.map(learner => {
                     const id = String(learner.id);
+                    const savedAttendance = attendanceByLearner.get(learner.id);
                     const markRow = [...markBody.rows].find(row => row.dataset.learnerId === id);
                     const attendanceRow = [...attendanceTable.querySelector('tbody').rows]
                         .find(row => row.dataset.learnerId === id);
@@ -537,7 +527,9 @@
                         daysPresent: attendanceRow.querySelector('.days-present').value === ''
                             ? null : Number(attendanceRow.querySelector('.days-present').value),
                         ...(role === 'admin' ? {
-                            resumptionDate: attendanceRow.querySelector('.resumption-date').value || null
+                            resumptionDate: savedAttendance?.resumption_date
+                                ? String(savedAttendance.resumption_date).slice(0, 10)
+                                : null
                         } : {})
                     };
                     return {
