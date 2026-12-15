@@ -19,6 +19,7 @@
         #learner-results { display: grid; gap: 1rem; }
         .learner-card { padding: 1rem; border: 1px solid #cbd5e0; border-radius: 6px; }
         .learner-card h2 { margin: 0 0 .75rem; }
+        .learner-percentage { margin: .75rem 0; padding: .65rem .75rem; border-radius: 5px; background: #ebf8ff; color: #1a365d; font-weight: 700; }
         .teacher-comment { margin: .75rem 0; padding: .75rem; background: #f7fafc; border-left: 4px solid #718096; white-space: pre-wrap; }
         .teacher-comment strong { display: block; margin-bottom: .3rem; }
         .result-table { width: 100%; border-collapse: collapse; }
@@ -166,6 +167,24 @@
                     emptyResult.textContent = 'No subject marks have been recorded for this learner.';
                     card.appendChild(emptyResult);
                 }
+
+                const completedScores = learnerScores.filter(score =>
+                    [score.ca1, score.ca2, score.exam].every(value =>
+                        value !== null && value !== undefined && value !== ''
+                    )
+                );
+                const obtained = completedScores.reduce((sum, score) =>
+                    sum + Number(score.ca1) + Number(score.ca2) + Number(score.exam), 0
+                );
+                const percentage = completedScores.length
+                    ? obtained / (completedScores.length * 100) * 100
+                    : null;
+                const learnerPercentage = document.createElement('p');
+                learnerPercentage.className = 'learner-percentage';
+                learnerPercentage.textContent = `Learner percentage: ${percentage === null
+                    ? '—'
+                    : `${percentage.toFixed(2)}%`}`;
+                card.appendChild(learnerPercentage);
 
                 const teacherComment = document.createElement('p');
                 teacherComment.className = 'teacher-comment';

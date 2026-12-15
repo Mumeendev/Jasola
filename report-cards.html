@@ -22,6 +22,7 @@
         .comment-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(240px,3fr); gap:.75rem; align-items:start; padding:.75rem 0; border-bottom:1px solid #e2e8f0; }
         .comment-row textarea { width:100%; min-height:70px; padding:.65rem; border:1px solid #cbd5e0; border-radius:5px; font:inherit; }
         .comment-name { font-weight:600; }
+        .comment-percentage { display:block; margin-top:.25rem; color:#2c5282; font-size:.95rem; }
         #term-details-panel { margin-top:1rem; padding:1rem; border:1px solid #cbd5e0; border-radius:6px; }
         #term-details-panel[hidden] { display:none; }
         @media (max-width:640px) { .comment-row { grid-template-columns:1fr; } }
@@ -265,24 +266,63 @@
             try {
                 const baseUrl = await window.resolvePortalApiBase();
                 const query = new URLSearchParams({ classId, term, sessionYear, type: commentType });
-                const response = await fetch(`${baseUrl}/api/learner-comments?${query}`);
-                const learners = await response.json();
-                if (!response.ok) throw new Error(learners.error || 'Unable to load learner comments.');
+                const requests = [
+                    fetch(`${baseUrl}/api/learner-comments?${query}`)
+                ];
+                if (!isTeacher) {
+                    requests.push(fetch(`${baseUrl}/api/report-cards?${new URLSearchParams({ classId, term, sessionYear })}`));
+                }
+                const responses = await Promise.all(requests);
+                const learners = await responses[0].json();
+                if (!responses[0].ok) throw new Error(learners.error || 'Unable to load learner comments.');
+
+                let percentagesByLearner = new Map();
+                if (!isTeacher) {
+                    const report = await responses[1].json();
+                    if (!responses[1].ok) throw new Error(report.error || 'Unable to load learner percentages.');
+                    report.scores.forEach(score => {
+                        const learnerKey = String(score.learner_id);
+                        if (!percentagesByLearner.has(learnerKey)) percentagesByLearner.set(learnerKey, []);
+                        percentagesByLearner.get(learnerKey).push(score);
+                    });
+                }
                 commentsList.replaceChildren();
                 learners.forEach(learner => {
                     const row = document.createElement('label');
                     row.className = 'comment-row';
+                    const nameBlock = document.createElement('span');
                     const name = document.createElement('span');
-                    name.className = 'comment-name';
+                    nameBlock.className = 'comment-name';
                     name.textContent = `${learner.surname} ${learner.othername}` +
                         (learner.admission_number ? ` (${learner.admission_number})` : '');
+                    nameBlock.appendChild(name);
+                    if (!isTeacher) {
+                        const learnerScores = percentagesByLearner.get(String(learner.learner_id)) || [];
+                        const completedScores = learnerScores.filter(score =>
+                            [score.ca1, score.ca2, score.exam].every(value =>
+                                value !== null && value !== undefined && value !== ''
+                            )
+                        );
+                        const obtained = completedScores.reduce((sum, score) =>
+                            sum + Number(score.ca1) + Number(score.ca2) + Number(score.exam), 0
+                        );
+                        const percentage = completedScores.length
+                            ? obtained / (completedScores.length * 100) * 100
+                            : null;
+                        const percentageLabel = document.createElement('span');
+                        percentageLabel.className = 'comment-percentage';
+                        percentageLabel.textContent = `Percentage: ${percentage === null
+                            ? '—'
+                            : `${percentage.toFixed(2)}%`}`;
+                        nameBlock.appendChild(percentageLabel);
+                    }
                     const textarea = document.createElement('textarea');
                     textarea.maxLength = 2000;
                     textarea.value = learner.comment;
                     textarea.dataset.learnerId = String(learner.learner_id);
                     textarea.setAttribute('aria-label', `${commentLabel} comment for ${name.textContent}`);
                     textarea.placeholder = 'Write a report-card comment for this learner';
-                    row.append(name, textarea);
+                    row.append(nameBlock, textarea);
                     commentsList.appendChild(row);
                 });
                 commentPanel.hidden = false;
